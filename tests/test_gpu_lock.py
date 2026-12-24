@@ -39,6 +39,11 @@ class GpuLockTest(unittest.TestCase):
     def run_tool(self, *arguments):
         return subprocess.run([*TOOL, *arguments], capture_output=True, text=True, timeout=30)
 
+    def test_owner_is_shown_with_minutes_or_seconds(self):
+        for seconds, text in [(5, "for 5 s"), (59, "for 59 s"), (60, "for 1 min"), (754, "for 12 min")]:
+            owner = {"name": "render", "pid": 1, "since": time.time() - seconds - 0.5}
+            self.assertIn(text, gpu_lock.describe_owner(owner))
+
     def test_lock_is_free_before_and_after_use(self):
         self.assertIsNone(gpu_lock.status())
         with gpu_lock.GpuLock("test"):

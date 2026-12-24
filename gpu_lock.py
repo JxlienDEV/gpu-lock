@@ -71,7 +71,9 @@ def describe_owner(owner):
     if not owner:
         return "an unknown program"
     seconds = int(time.time() - owner["since"])
-    return f"{owner['name']} (process {owner['pid']}, for {seconds} s)"
+    minutes = seconds // 60
+    duration = f"{minutes} min" if minutes else f"{seconds} s"
+    return f"{owner['name']} (process {owner['pid']}, for {duration})"
 
 
 def status():

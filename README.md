@@ -21,7 +21,7 @@ python gpu_lock.py run -- python render.py --quality high
 `render.py` stands for your own script. If the GPU is in use, the command waits:
 
 ```
-GPU is used by speech (process 4312, for 95 s), waiting
+GPU is used by speech (process 4312, for 12 min), waiting
 ```
 
 | Command | What it does |
