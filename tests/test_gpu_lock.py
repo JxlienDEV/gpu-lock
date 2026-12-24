@@ -51,6 +51,20 @@ class GpuLockTest(unittest.TestCase):
                 raise ValueError
         self.assertIsNone(gpu_lock.status())
 
+    def test_lock_can_be_freed_while_somebody_reads_the_owner(self):
+        with gpu_lock.GpuLock("test"):
+            reader = open(gpu_lock.owner_path())
+            self.addCleanup(reader.close)
+        self.assertIsNone(gpu_lock.status())
+
+    def test_same_object_cannot_be_used_twice(self):
+        lock = gpu_lock.GpuLock("test")
+        with lock:
+            with self.assertRaises(RuntimeError):
+                with lock:
+                    pass
+            self.assertEqual(gpu_lock.status()["name"], "test")
+
     def test_second_program_waits_for_the_first(self):
         self.start_holder(seconds=2)
         start = time.monotonic()
@@ -89,6 +103,11 @@ class GpuLockTest(unittest.TestCase):
 
     def test_run_reports_an_unknown_command(self):
         self.assertEqual(self.run_tool("run", "--", "no-such-program").returncode, 127)
+
+    def test_lock_path_that_cannot_be_opened(self):
+        os.environ["GPU_LOCK_FILE"] = str(self.folder / "missing" / "lock")
+        self.assertEqual(self.run_tool("status").returncode, 2)
+        self.assertEqual(self.run_tool("run", "--", sys.executable, "-V").returncode, 2)
 
     def test_status_command(self):
         self.assertEqual(self.run_tool("status").stdout.strip(), "GPU is free")

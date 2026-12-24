@@ -49,12 +49,15 @@ def owner_path():
 def try_lock():
     """Returns the open lock file, or None if another program has the lock."""
     file = open(lock_path(), "a+b")
-    try:
-        lock_file(file)
-        return file
-    except (BlockingIOError, PermissionError):
-        file.close()
-        return None
+    # status() takes the lock for a moment to test it, so one failed try proves nothing.
+    for _ in range(3):
+        try:
+            lock_file(file)
+            return file
+        except (BlockingIOError, PermissionError):
+            time.sleep(0.05)
+    file.close()
+    return None
 
 
 def read_owner():
@@ -90,6 +93,8 @@ class GpuLock:
         self.file = None
 
     def __enter__(self):
+        if self.file:
+            raise RuntimeError("This GpuLock is already in use, create a second one")
         start = time.monotonic()
         waiting = False
         while True:
@@ -117,7 +122,8 @@ class GpuLock:
         if self.file is None:
             return  # The lock belongs to the parent.
         os.environ.pop(TOKEN_VARIABLE, None)
-        owner_path().unlink(missing_ok=True)
+        # Empty instead of deleted, because Windows cannot delete a file that somebody reads.
+        owner_path().write_text("", encoding="utf-8")
         unlock_file(self.file)
         self.file.close()
         self.file = None
@@ -131,13 +137,20 @@ def run(command, name, timeout):
         return 127
     try:
         with GpuLock(name or Path(program).name, timeout):
-            return subprocess.call([program, *command[1:]])
+            process = subprocess.Popen([program, *command[1:]])
+            while True:
+                try:
+                    return process.wait()
+                except KeyboardInterrupt:
+                    pass  # The command got Ctrl+C too. Keep the lock until it has ended.
     except TimeoutError as error:
         print(error, file=sys.stderr)
         return EXIT_TIMEOUT
 
 
 def main():
+    # A name can contain characters that the console does not know.
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("status", help="show who uses the GPU")
@@ -147,18 +160,21 @@ def main():
     run_parser.add_argument("command", nargs=argparse.REMAINDER)
     options = parser.parse_args()
 
-    if options.action == "status":
-        owner = status()
-        print("GPU is free" if owner is None else f"GPU is used by {describe_owner(owner)}")
-        return 0 if owner is None else 1
-
-    command = options.command[1:] if options.command[:1] == ["--"] else options.command
-    if not command:
-        run_parser.error("command is missing")
     try:
+        if options.action == "status":
+            owner = status()
+            print("GPU is free" if owner is None else f"GPU is used by {describe_owner(owner)}")
+            return 0 if owner is None else 1
+
+        command = options.command[1:] if options.command[:1] == ["--"] else options.command
+        if not command:
+            run_parser.error("command is missing")
         return run(command, options.name, options.timeout)
     except KeyboardInterrupt:
         return 130
+    except OSError as error:
+        print(error, file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
