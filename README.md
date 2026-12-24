@@ -8,7 +8,7 @@ I render videos and generate speech on one graphics card. When two scripts start
 
 My first version used a folder as the lock. When a script crashed, the folder stayed there and blocked everything until I deleted it by hand. In this version the operating system holds the lock and frees it when the program ends, also after a crash.
 
-## Use it with any command
+## Use it with any program
 
 You need Python 3.11 or newer on Windows or Linux. There is nothing to install.
 
@@ -18,7 +18,7 @@ cd gpu-lock
 python gpu_lock.py run -- python render.py --quality high
 ```
 
-If the GPU is in use, the command waits:
+`render.py` stands for your own script. If the GPU is in use, the command waits:
 
 ```
 GPU is used by speech (process 4312, for 95 s), waiting
@@ -29,7 +29,9 @@ GPU is used by speech (process 4312, for 95 s), waiting
 | `run -- COMMAND` | Waits for the GPU, runs the command and returns its exit code |
 | `run --timeout 60 -- COMMAND` | Gives up after 60 seconds with exit code 75 |
 | `run --name speech -- COMMAND` | Sets the name that waiting programs show |
-| `status` | Shows who uses the GPU. Exit code 0 means free, 1 means in use. |
+| `status` | Shows who uses the GPU. Exit code 0 means free, 1 means in use, 2 means an error. |
+
+On Windows, commands that are built into the shell need `cmd /c` first, for example `run -- cmd /c dir`.
 
 ## Use it in Python
 
@@ -52,7 +54,10 @@ A program that has the lock can start another program that also asks for it. The
 - It works between programs, not between threads of one program.
 - Waiting programs check once per second. There is no queue, so the one that waits longest is not always next.
 - If `run` itself is killed, the command it started can keep running without the lock.
-- With several GPUs, set the environment variable `GPU_LOCK_FILE` to a different file for each one.
+- If a program that has the lock starts several programs at once, they do not wait for each other.
+- The lock is the file `.gpu-lock` in your home folder, so it only works between programs of the same user.
+- With several GPUs, set the environment variable `GPU_LOCK_FILE` to the full path of a different file for each one.
+- Arguments for `.cmd` and `.bat` files must not contain `&`, `|`, `<`, `>`, `^` or `%`, because Windows reads them a second time.
 
 ## Tests
 
